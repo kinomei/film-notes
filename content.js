@@ -1,7 +1,7 @@
 (() => {
   if (window.__filmNotesInjected) return;
   window.__filmNotesInjected = true;
-  const VERSION = '0.9.0';
+  const VERSION = '0.10.0';
   const fmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
     return (h ? h+':' : '') + String(m).padStart(2,'0') + ':' + String(x).padStart(2,'0'); };
   const pageKey = () => { const q = new URLSearchParams(location.search);
@@ -21,6 +21,8 @@
     ['情绪', /哭|笑|难过|开心|痛苦|感动|害怕|紧张|治愈|孤独|喜欢|讨厌|心疼|崩溃|温暖/],
   ];
   const classify = t => { for (const [c, re] of CATS) if (re.test(t)) return c; return '感受'; };
+  const classifyAll = t => { const hit = CATS.filter(([,re]) => re.test(t)).map(([c]) => c);
+    return hit.length ? hit : ['感受']; };
 
   // ---------- 截图 + 色卡 ----------
   function captureFrame(video) {
@@ -97,6 +99,7 @@
     <button id="bMur" title="碎碎念（持续记录）">碎</button>
     <button id="bRef" title="视觉参考文档">▦</button>
     <button id="bShot" title="一键留帧（先存画面，之后补写）">📸</button>
+    <button id="bSeg" title="片段收藏：点一下记起点，再点记终点">⏺</button>
     <div class="mode" id="modeLabel"></div><div class="meta" id="meta">--:--<br>0 条</div>
   </div>
   <div class="panel" id="panel">
@@ -199,7 +202,7 @@
     const v = getVideo();
     const frame = (pendingFrame && Math.abs((pendingAt ?? 0) - (t ?? v?.currentTime ?? 0)) < 15) ? pendingFrame : captureFrame(v);
     notes.push({ t: t ?? v?.currentTime ?? 0, text, cat: classify(text),
-      emo: Number($('emoRange').value), shot: frame?.img || null,
+      emo: Number($('emoRange').value), tags: classifyAll(text), shot: frame?.img || null,
       palette: frame?.palette || null, light: frame?.light || null, at: Date.now() });
     notes.sort((a,b) => a.t - b.t);
     store.save(); render(); $('emoRange').value = 0;
@@ -274,6 +277,12 @@
 
   // ---------- 事件 ----------
   $('bPen').onclick = () => { setMode('文字记录','bPen'); openPanel('notes'); };
+  let segStart = null;
+  $('bSeg').onclick = () => { const v = getVideo(); if (!v) return;
+    if (segStart === null) { segStart = v.currentTime; $('bSeg').classList.add('on');
+      setMode('片段记录中 ' + fmt(segStart) + ' 起','bSeg'); toast('片段起点 ' + fmt(segStart) + '，再点 ⏺ 收尾'); }
+    else { const a = segStart, b = v.currentTime; segStart = null; $('bSeg').classList.remove('on'); setMode('','');
+      addNote('片段 ' + fmt(a) + '–' + fmt(b) + '（待补写）', a); } };
   $('bShot').onclick = () => { pendingFrame = null; addNote('留帧（待补写）'); };
   $('bRef').onclick = () => { setMode('视觉参考','bRef'); openPanel('ref'); };
   $('bMic').onclick = () => { openPanel('notes'); $('bMic').classList.add('on'); startRec('once'); };
