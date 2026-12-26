@@ -259,7 +259,7 @@
       else if (e.error === 'no-speech') toast('没听见声音，靠近一点再说');
       else if (e.error !== 'aborted') toast('语音识别出错：' + e.error);
     };
-    rec.onstart = () => { pendingFrame = captureFrame(getVideo()); pendingAt = getVideo()?.currentTime ?? null; setMode(mode === 'murmur' ? '碎碎念中' : '听你说一句…', mode === 'murmur' ? 'bMur' : 'bMic');
+    rec.onstart = () => { pendingFrame = captureFrame(getVideo()); pendingAt = getVideo()?.currentTime ?? null; setMode(mode === 'murmur' ? '碎碎念中' : '听你说一句…', mode === 'murmur' ? 'bMur' : 'bMic'); };
     try { rec.start(); } catch(e) {}
   }
   function restartRec(mode) { try { rec && rec.stop(); } catch(e) {} setTimeout(() => { if (murmurOn || mode==='once') startRec(mode); }, 250); }
