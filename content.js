@@ -1,10 +1,12 @@
 (() => {
   if (window.__filmNotesInjected) return;
   window.__filmNotesInjected = true;
-  const VERSION = '0.8.1';
+  const VERSION = '0.9.0';
   const fmt = s => { s = Math.max(0, Math.floor(s || 0)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
     return (h ? h+':' : '') + String(m).padStart(2,'0') + ':' + String(x).padStart(2,'0'); };
-  const pageKey = () => 'fn:' + location.origin + location.pathname;
+  const pageKey = () => { const q = new URLSearchParams(location.search);
+    const id = q.get('v') || q.get('p') || q.get('bvid') || '';
+    return 'fn:' + location.origin + location.pathname + (id ? '?' + id : ''); };
   const getVideo = () => [...document.querySelectorAll('video')]
     .sort((a,b) => b.clientWidth*b.clientHeight - a.clientWidth*a.clientHeight)[0] || null;
   const esc = s => String(s||'').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -94,6 +96,7 @@
     <button id="bMic" title="片刻的说（说一句）">🎙</button>
     <button id="bMur" title="碎碎念（持续记录）">碎</button>
     <button id="bRef" title="视觉参考文档">▦</button>
+    <button id="bShot" title="一键留帧（先存画面，之后补写）">📸</button>
     <div class="mode" id="modeLabel"></div><div class="meta" id="meta">--:--<br>0 条</div>
   </div>
   <div class="panel" id="panel">
@@ -141,7 +144,9 @@
   const store = {
     load(cb) { try { chrome.storage.local.get([pageKey(), 'fn:ui'], r => { notes = r[pageKey()] || []; cb(r['fn:ui'] || {}); }); }
                catch(e) { cb({}); } },
-    save() { try { chrome.storage.local.set({ [pageKey()]: notes }); } catch(e) {} },
+    save() { try { chrome.storage.local.set({ [pageKey()]: notes }, () => {
+      if (chrome.runtime.lastError) toast('⚠️ 保存失败：' + chrome.runtime.lastError.message); }); }
+      catch(e) { toast('⚠️ 保存失败'); } },
     saveUi(ui) { try { chrome.storage.local.set({ 'fn:ui': ui }); } catch(e) {} }
   };
   function setMode(label, btnId) {
@@ -192,12 +197,12 @@
   function addNote(text, t) {
     text = (text || '').trim(); if (!text) return;
     const v = getVideo();
-    const frame = captureFrame(v);
+    const frame = (pendingFrame && Math.abs((pendingAt ?? 0) - (t ?? v?.currentTime ?? 0)) < 15) ? pendingFrame : captureFrame(v);
     notes.push({ t: t ?? v?.currentTime ?? 0, text, cat: classify(text),
       emo: Number($('emoRange').value), shot: frame?.img || null,
       palette: frame?.palette || null, light: frame?.light || null, at: Date.now() });
     notes.sort((a,b) => a.t - b.t);
-    store.save(); render();
+    store.save(); render(); $('emoRange').value = 0;
     if (frame) { shutter(); toast('📸 已截图钉在 ' + fmt(t ?? v?.currentTime) + ' · ' + classify(text)); }
     else toast('已钉在 ' + fmt(t ?? v?.currentTime) + '（这站截不了图）');
   }
@@ -223,7 +228,7 @@
 
   // ---------- 语音 ----------
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let rec = null, murmurOn = false, lastFinal = '', lastFinalAt = 0, interimTimer = null;
+  let rec = null, murmurOn = false, pendingFrame = null, pendingAt = null, lastFinal = '', lastFinalAt = 0, interimTimer = null;
   function startRec(mode) {
     if (!SR) { toast('这个浏览器不支持语音识别'); return; }
     try { rec && rec.stop(); } catch(e) {} rec = null;
@@ -254,7 +259,7 @@
       else if (e.error === 'no-speech') toast('没听见声音，靠近一点再说');
       else if (e.error !== 'aborted') toast('语音识别出错：' + e.error);
     };
-    rec.onstart = () => setMode(mode === 'murmur' ? '碎碎念中' : '听你说一句…', mode === 'murmur' ? 'bMur' : 'bMic');
+    rec.onstart = () => { pendingFrame = captureFrame(getVideo()); pendingAt = getVideo()?.currentTime ?? null; setMode(mode === 'murmur' ? '碎碎念中' : '听你说一句…', mode === 'murmur' ? 'bMur' : 'bMic');
     try { rec.start(); } catch(e) {}
   }
   function restartRec(mode) { try { rec && rec.stop(); } catch(e) {} setTimeout(() => { if (murmurOn || mode==='once') startRec(mode); }, 250); }
@@ -269,6 +274,7 @@
 
   // ---------- 事件 ----------
   $('bPen').onclick = () => { setMode('文字记录','bPen'); openPanel('notes'); };
+  $('bShot').onclick = () => { pendingFrame = null; addNote('留帧（待补写）'); };
   $('bRef').onclick = () => { setMode('视觉参考','bRef'); openPanel('ref'); };
   $('bMic').onclick = () => { openPanel('notes'); $('bMic').classList.add('on'); startRec('once'); };
   $('bMur').onclick = toggleMurmur;
